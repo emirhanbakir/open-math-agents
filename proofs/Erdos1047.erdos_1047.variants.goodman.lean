@@ -1,136 +1,101 @@
 import FormalConjectures.ErdosProblems.«1047»
 import Mathlib.Analysis.Complex.OpenMapping
 
-/-! Shorter proof of Goodman's quartic example (1966) for Erdős Problem 1047:
-the strict sublevel set `‖(z^2 + 1)(z - 2)^2‖ < 5^(3/2)/4` is bounded, avoids the
-barriers `Re z = 1/2` and `{Re z < 1/2, Im z = 0}`, has one component per root
-`{-i, i, 2}`, and the component around `2` fails convexity between `0.51 ± 0.5i`. -/
+-- Credit: @emirhanbakir
 
-open Polynomial Set
+open Polynomial Set Complex Erdos1047
 
 theorem OMA.solution : type_of% @Erdos1047.erdos_1047.variants.goodman := by
-  classical
   let p : ℂ[X] := (X ^ 2 + 1) * (X - C 2) ^ 2
   let c : ℝ := (5 : ℝ) ^ ((3 : ℝ) / 2) / 4
-  let S : Set ℂ := Erdos1047.strictSublevelSet p c
-  let q (x y : ℝ) : ℝ := (x ^ 2 + (y - 1) ^ 2) * (x ^ 2 + (y + 1) ^ 2) * ((x - 2) ^ 2 + y ^ 2) ^ 2
-  have hc : 0 < c := by dsimp [c]; positivity
-  have hc2 : c ^ 2 = 125 / 16 := by
-    dsimp [c]
-    rw [div_pow, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 5)]
-    norm_num
-  have hp (z : ℂ) : p.eval z = (z - Complex.I) * (z + Complex.I) * (z - 2) ^ 2 := by
-    simp only [p, eval_mul, eval_add, eval_sub, eval_pow, eval_X, eval_one, eval_C]
-    have : (z - Complex.I) * (z + Complex.I) = z ^ 2 + 1 := by
-      linear_combination -Complex.I_sq
-    rw [this]
+  let S := strictSublevelSet p c
+  let q (x y : ℝ) := ((x ^ 2 - y ^ 2 + 1) ^ 2 + (2 * x * y) ^ 2) * ((x - 2) ^ 2 + y ^ 2) ^ 2
+  have hc : 0 < c := by positivity
   have hS (z : ℂ) : z ∈ S ↔ q z.re z.im < 125 / 16 := by
+    have hc2 : c ^ 2 = 125 / 16 := by
+      dsimp [c]; rw [div_pow, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]; norm_num
     change ‖p.eval z‖ < c ↔ _
-    rw [← sq_lt_sq₀ (norm_nonneg _) hc.le, hc2, hp, norm_mul, norm_mul, norm_pow]
-    have hq : (‖z - Complex.I‖ * ‖z + Complex.I‖ * ‖z - 2‖ ^ 2) ^ 2 = q z.re z.im := by
-      calc _ = ‖z - Complex.I‖ ^ 2 * ‖z + Complex.I‖ ^ 2 * (‖z - 2‖ ^ 2) ^ 2 := by ring
-        _ = _ := by simp [Complex.sq_norm, Complex.normSq_apply, q]; ring
-    rw [hq]
-  have hopen : IsOpenMap p.eval := by
-    have han : AnalyticOnNhd ℂ p.eval univ := fun v _ => p.differentiable.analyticAt v
-    rcases han.is_constant_or_isOpenMap with ⟨w, hw⟩ | h
-    · have : p.eval 0 = p.eval 2 := (hw 0).trans (hw 2).symm
-      simp [hp] at this
-    · exact h
+    rw [← sq_lt_sq₀ (norm_nonneg _) hc.le, hc2, show ‖p.eval z‖ ^ 2 = q z.re z.im by
+      calc ‖p.eval z‖ ^ 2 = ‖z ^ 2 + 1‖ ^ 2 * (‖z - 2‖ ^ 2) ^ 2 := by simp [p]; ring
+        _ = q z.re z.im := by
+          rw [Complex.sq_norm, Complex.sq_norm]
+          simp only [normSq_apply, pow_two, add_re, add_im, sub_re, sub_im, mul_re, mul_im,
+            one_re, one_im, re_ofNat, im_ofNat, q]; ring]
   have hroot {z : ℂ} (hz : z ∈ S) : ∃ r ∈ connectedComponentIn S z, p.eval r = 0 := by
-    let U := connectedComponentIn S z
-    have hUS : U ⊆ S := connectedComponentIn_subset S z
-    have hU : IsConnected U := isConnected_connectedComponentIn_iff.mpr hz
-    have hSopen : IsOpen S := isOpen_lt p.continuous.norm continuous_const
-    have hpre : IsPreconnected (closure U ∩ S) :=
-      hU.isPreconnected.subset_closure (fun v hv => ⟨subset_closure hv, hUS hv⟩) inter_subset_left
-    have hpart : closure U ∩ S ⊆ U :=
+    let C := connectedComponentIn S z
+    have hopen : IsOpenMap p.eval :=
+      (AnalyticOnNhd.is_constant_or_isOpenMap (fun v _ => p.differentiable.analyticAt v)).resolve_left
+        fun ⟨w, hw⟩ => by have := (hw 0).trans (hw 2).symm; simp [p] at this
+    have hpre : IsPreconnected (closure C ∩ S) :=
+      (isConnected_connectedComponentIn_iff.2 hz).isPreconnected.subset_closure
+        (fun v hv => ⟨subset_closure hv, connectedComponentIn_subset S z hv⟩) inter_subset_left
+    have hpart : closure C ∩ S ⊆ C :=
       hpre.subset_connectedComponentIn ⟨subset_closure (mem_connectedComponentIn hz), hz⟩ inter_subset_right
-    have hcl : closure (p.eval '' U) ⊆ p.eval '' closure U :=
-      (p.isClosedMap_eval.closure_image_subset U)
     exact (convex_ball (0 : ℂ) c).isPreconnected.subset_of_closure_inter_subset
-      (hopen _ hSopen.connectedComponentIn)
-      ⟨p.eval z, by simpa [S, Erdos1047.strictSublevelSet, Metric.mem_ball] using hz,
-        ⟨z, mem_connectedComponentIn hz, rfl⟩⟩
-      (fun w hw => by
-        obtain ⟨v, hv, rfl⟩ := hcl hw.1
-        exact ⟨v, hpart ⟨hv, by simpa [S, Erdos1047.strictSublevelSet, Metric.mem_ball] using hw.2⟩, rfl⟩)
+      (hopen C (isOpen_lt p.continuous.norm continuous_const).connectedComponentIn)
+      ⟨p.eval z, by simpa [S, strictSublevelSet] using hz, z, mem_connectedComponentIn hz, rfl⟩
+      (fun w hw => let ⟨v, hv, hvw⟩ := p.isClosedMap_eval.closure_image_subset C hw.1
+        ⟨v, hpart ⟨hv, by simpa [S, strictSublevelSet, hvw] using hw.2⟩, hvw⟩)
       (Metric.mem_ball_self hc)
-  have hbar {z : ℂ} (hz : z ∈ S) : z.re ≠ 1 / 2 ∧ (z.re < 1 / 2 → z.im ≠ 0) := by
+  let U : Fin 3 → Set ℂ := ![{z | z.re < 1 / 2 ∧ z.im < 0}, {z | z.re < 1 / 2 ∧ 0 < z.im}, {z | 1 / 2 < z.re}]
+  have hUo (i : Fin 3) : IsOpen (U i) := by
+    fin_cases i
+    · exact (isOpen_lt continuous_re continuous_const).inter (isOpen_lt continuous_im continuous_const)
+    · exact (isOpen_lt continuous_re continuous_const).inter (isOpen_lt continuous_const continuous_im)
+    · exact isOpen_lt continuous_const continuous_re
+  have hUd : Pairwise fun i j => Disjoint (U i) (U j) := fun i j hij =>
+    disjoint_left.2 fun z h1 h2 => by fin_cases i <;> fin_cases j <;> simp_all [U] <;> linarith
+  have hUc {z : ℂ} (hz : z ∈ S) : ∃ i, z ∈ U i := by
     rw [hS] at hz
-    refine ⟨fun hx => ?_, fun hx hy => ?_⟩
-    · rw [hx] at hz
-      have : q (1 / 2) z.im =
-          125 / 16 + (z.im ^ 2 - 1 / 4) ^ 2 * (z.im ^ 4 + 7 / 2 * z.im ^ 2 + 25 / 16) := by
+    rcases lt_or_gt_of_ne (show z.re ≠ 1 / 2 from fun h => by
+      rw [h] at hz
+      have : q (1 / 2) z.im = 125 / 16 + (z.im ^ 2 - 1 / 4) ^ 2 * (z.im ^ 4 + 7 / 2 * z.im ^ 2 + 25 / 16) := by
         dsimp [q]; ring
-      nlinarith [sq_nonneg (z.im ^ 2 - 1 / 4), sq_nonneg (z.im ^ 2)]
-    · rw [hy] at hz
-      set t := 1 / 2 - z.re
-      have ht : 0 ≤ t := sub_nonneg.mpr hx.le
-      have : q z.re 0 = (45 / 16 + 3 / 2 * t + 1 / 2 * t ^ 2 + 2 * t ^ 3 + t ^ 4) ^ 2 := by
-        dsimp [q, t]; ring
-      have : 45 / 16 ≤ 45 / 16 + 3 / 2 * t + 1 / 2 * t ^ 2 + 2 * t ^ 3 + t ^ 4 := by
-        linarith [pow_nonneg ht 2, pow_nonneg ht 3, pow_nonneg ht 4]
-      nlinarith
-  let Z (z : ℂ) : Fin 3 := if z.re < 1 / 2 then if z.im < 0 then 0 else 1 else 2
-  have hZ {z w : ℂ} (hz : z ∈ S) (hw : w ∈ connectedComponentIn S z) : Z z = Z w := by
-    have hU := (isConnected_connectedComponentIn_iff.mpr hz).isPreconnected
-    have hsub := connectedComponentIn_subset S z
-    have hre := Complex.continuous_re.continuousOn (s := connectedComponentIn S z)
-    have hne : ∀ v ∈ connectedComponentIn S z, v.re ≠ 1 / 2 := fun v hv => (hbar (hsub hv)).1
-    have hl : z.re < 1 / 2 ↔ w.re < 1 / 2 :=
-      ⟨fun h => hU.gt_of_ne hre hne ⟨z, mem_connectedComponentIn hz, h⟩ hw,
-        fun h => hU.gt_of_ne hre hne ⟨w, hw, h⟩ (mem_connectedComponentIn hz)⟩
-    by_cases hleft : z.re < 1 / 2
-    · have him := Complex.continuous_im.continuousOn (s := connectedComponentIn S z)
-      have hneIm : ∀ v ∈ connectedComponentIn S z, v.im ≠ 0 := fun v hv =>
-        (hbar (hsub hv)).2 (hU.gt_of_ne hre hne ⟨z, mem_connectedComponentIn hz, hleft⟩ hv)
-      have hi : z.im < 0 ↔ w.im < 0 :=
-        ⟨fun h => hU.gt_of_ne him hneIm ⟨z, mem_connectedComponentIn hz, h⟩ hw,
-          fun h => hU.gt_of_ne him hneIm ⟨w, hw, h⟩ (mem_connectedComponentIn hz)⟩
-      simp only [Z, if_pos hleft, if_pos (hl.mp hleft), hi]
-    · simp only [Z, if_neg hleft, if_neg (mt hl.mpr hleft)]
-  let R : Fin 3 → ℂ := ![-Complex.I, Complex.I, 2]
-  have hRm (i : Fin 3) : R i ∈ S := by
-    change ‖p.eval (R i)‖ < c
-    fin_cases i <;> simpa [R, hp] using hc
-  have hRZ (i : Fin 3) : Z (R i) = i := by
-    fin_cases i <;> apply Fin.ext <;> norm_num [R, Z, show (2 : ℂ).re = 2 from rfl]
-  have hRe {r : ℂ} (hr : p.eval r = 0) : ∃ i, R i = r := by
-    rw [hp] at hr
-    simp only [mul_eq_zero, pow_eq_zero_iff (by decide : 2 ≠ 0), sub_eq_zero,
-      add_eq_zero_iff_eq_neg] at hr
-    rcases hr with (rfl | rfl) | rfl
-    · exact ⟨1, rfl⟩
-    · exact ⟨0, rfl⟩
-    · exact ⟨2, rfl⟩
-  let F (i : Fin 3) := connectedComponentIn S (R i)
-  have hcomp {z : ℂ} (hz : z ∈ S) : ∃ i, connectedComponentIn S z = F i := by
+      nlinarith [sq_nonneg (z.im ^ 2 - 1 / 4), sq_nonneg (z.im ^ 2)]) with hlt | hgt
+    · rcases lt_or_gt_of_ne (show z.im ≠ 0 from fun h => by
+        rw [h] at hz; set t := 1 / 2 - z.re; have ht : 0 ≤ t := sub_nonneg.2 hlt.le
+        have : q z.re 0 = (45 / 16 + t * (3 / 2 + t / 2 + 2 * t ^ 2 + t ^ 3)) ^ 2 := by dsimp [q, t]; ring
+        have : 0 ≤ t * (3 / 2 + t / 2 + 2 * t ^ 2 + t ^ 3) := by positivity
+        nlinarith) with hi | hi
+      exacts [⟨0, hlt, hi⟩, ⟨1, hlt, hi⟩]
+    · exact ⟨2, hgt⟩
+  have hUcomp {z w : ℂ} {i : Fin 3} (hz : z ∈ S) (hzi : z ∈ U i)
+      (hw : w ∈ connectedComponentIn S z) : w ∈ U i :=
+    (isConnected_connectedComponentIn_iff.2 hz).isPreconnected.subset_left_of_subset_union
+      (hUo i) (isOpen_biUnion fun j _ => hUo j)
+      (disjoint_iUnion₂_right.2 fun j hj => hUd (Ne.symm hj))
+      (fun v hv => let ⟨j, hj⟩ := hUc (connectedComponentIn_subset S z hv)
+        if h : j = i then Or.inl (h ▸ hj) else Or.inr (mem_biUnion h hj))
+      ⟨z, mem_connectedComponentIn hz, hzi⟩ hw
+  let R : Fin 3 → ℂ := ![-I, I, 2]
+  have hRm (i : Fin 3) : R i ∈ S := by fin_cases i <;> simp [S, strictSublevelSet, R, p, hc]
+  have hRU (i : Fin 3) : R i ∈ U i := by fin_cases i <;> norm_num [R, U]
+  have hcomp {z : ℂ} (hz : z ∈ S) : ∃ i, connectedComponentIn S z = connectedComponentIn S (R i) := by
     obtain ⟨r, hr, h0⟩ := hroot hz
-    obtain ⟨i, rfl⟩ := hRe h0
-    exact ⟨i, connectedComponentIn_eq hr⟩
-  have heq : Erdos1047.componentsIn S = range F := by
-    ext t
-    exact ⟨fun ⟨z, hz, ht⟩ => (hcomp hz).imp fun i hi => hi.symm.trans ht.symm,
+    have : (r + I) * (r - I) * (r - 2) ^ 2 = 0 := by
+      linear_combination (by simpa [p] using h0 : (r ^ 2 + 1) * (r - 2) ^ 2 = 0) - (r - 2) ^ 2 * I_sq
+    simp only [mul_eq_zero, pow_eq_zero_iff (by decide : 2 ≠ 0), sub_eq_zero, add_eq_zero_iff_eq_neg] at this
+    rcases this with (rfl | rfl) | rfl
+    exacts [⟨0, connectedComponentIn_eq hr⟩, ⟨1, connectedComponentIn_eq hr⟩, ⟨2, connectedComponentIn_eq hr⟩]
+  have heq : componentsIn S = range fun i => connectedComponentIn S (R i) :=
+    ext fun t => ⟨fun ⟨z, hz, ht⟩ => (hcomp hz).imp fun i hi => hi.symm.trans ht.symm,
       fun ⟨i, hi⟩ => ⟨R i, hRm i, hi.symm⟩⟩
-  have hinj : Function.Injective F := fun i j hij => by
-    have hj : R j ∈ F i := hij ▸ (mem_connectedComponentIn (hRm j) : R j ∈ F j)
-    simpa [hRZ] using hZ (hRm i) hj
-  refine ⟨by rw [heq, Set.ncard_range_of_injective hinj]; simp, F 2,
-    by rw [heq]; exact ⟨2, rfl⟩, fun hconv => ?_⟩
-  have hright {w : ℂ} (hw : w ∈ S) (hZw : Z w = 2) : w ∈ F 2 := by
+  have hinj : Function.Injective fun i => connectedComponentIn S (R i) := fun i j hij => by
+    dsimp at hij; by_contra hne
+    exact disjoint_left.1 (hUd hne) (hUcomp (hRm i) (hRU i) (hij ▸ mem_connectedComponentIn (hRm j))) (hRU j)
+  refine ⟨by rw [heq, ncard_range_of_injective hinj]; simp, connectedComponentIn S (R 2),
+    heq ▸ ⟨2, rfl⟩, fun hconv => ?_⟩
+  have h2 {w : ℂ} (hw : w ∈ S) (hw2 : 1 / 2 < w.re) : w ∈ connectedComponentIn S (R 2) := by
     obtain ⟨i, hi⟩ := hcomp hw
-    have hwF : w ∈ F i := hi ▸ mem_connectedComponentIn hw
-    have : i = 2 := by simpa [hRZ, hZw] using hZ (hRm i) hwF
-    rwa [← this]
-  let wL : ℂ := ⟨51 / 100, -1 / 2⟩
-  let wU : ℂ := ⟨51 / 100, 1 / 2⟩
-  have hL : wL ∈ F 2 := hright ((hS wL).mpr (by norm_num [wL, q])) (by norm_num [wL, Z])
-  have hU : wU ∈ F 2 := hright ((hS wU).mpr (by norm_num [wU, q])) (by norm_num [wU, Z])
-  have hmid := connectedComponentIn_subset S (R 2)
-    (hconv hL hU (show (0 : ℝ) ≤ 1 / 2 by norm_num) (show (0 : ℝ) ≤ 1 / 2 by norm_num)
-      (by norm_num))
-  have hmeq : (1 / 2 : ℝ) • wL + (1 / 2 : ℝ) • wU = (⟨51 / 100, 0⟩ : ℂ) := by
-    apply Complex.ext <;> norm_num [wL, wU]
-  rw [hmeq, hS] at hmid
-  norm_num [q] at hmid
+    have : i = 2 := by
+      by_contra hne
+      exact disjoint_left.1 (hUd hne) (hUcomp (hRm i) (hRU i) (hi ▸ mem_connectedComponentIn hw)) hw2
+    exact this ▸ hi ▸ mem_connectedComponentIn hw
+  let a : ℂ := 51 / 100
+  have hmid := connectedComponentIn_subset S (R 2) (hconv
+    (h2 ((hS _).2 (by norm_num [a, q])) (by norm_num [a]))
+    (h2 ((hS _).2 (by norm_num [a, q])) (by norm_num [a]))
+    (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num) :
+    (1 / 2 : ℝ) • (a - I / 2) + (1 / 2 : ℝ) • (a + I / 2) ∈ _)
+  rw [show (1 / 2 : ℝ) • (a - I / 2) + (1 / 2 : ℝ) • (a + I / 2) = a by simp [real_smul]; ring, hS] at hmid
+  norm_num [a, q] at hmid
